@@ -27,6 +27,10 @@
 #define LEFT_NODE_SIZE MIDDLE_INDEX
 #define FSIMG_FILE "fs.img"
 
+#define BLOCK_SIZE 16
+#define DISK_BLOCKS 128
+#define MAX_FILE_BLOCKS 32
+
 typedef enum { FILE_TYPE, DIRECTORY_TYPE } NodeType;
 
 typedef struct File {
@@ -37,6 +41,9 @@ typedef struct File {
     time_t creation_date;
     int id;
     int permissions;
+
+    int block_count;
+    int blocks[MAX_FILE_BLOCKS];
 } File;
 
 struct Directory;
@@ -99,6 +106,10 @@ void move_or_rename_file(
     const char* current_user,
     const char* current_group
 );
+void init_simulated_disk();
+void free_file_blocks(File* file);
+bool allocate_file_blocks(File* file, const char* content);
+void print_simulated_disk();
 
 // // BTree Functions
 // BTree* btree_create();

@@ -1,5 +1,8 @@
 #include "filesystem.h"
 // https://webdocs.cs.ualberta.ca/~holte/T26/ins-b-tree.html
+char simulated_disk[DISK_BLOCKS][BLOCK_SIZE];
+bool disk_block_used[DISK_BLOCKS];
+
 BTree* btree_create() {
     BTree* tree = malloc(sizeof(BTree));
     tree->root = malloc(sizeof(BTreeNode));
@@ -39,14 +42,27 @@ TreeNode* create_txt_file(
     const char* group,
     unsigned short permissions
 ) {
-    File* file = malloc(sizeof(File));
-    file->name = strdup(name);
-    file->content = strdup(content);
-    file->size = strlen(file->content);
-    file->type = "text";
-    file->creation_date = time(NULL); // pegar na hora
-    file->id = rand() % 100000; // pegar na hora
-    file->permissions = permissions;
+   File* file = malloc(sizeof(File));
+file->name = strdup(name);
+file->content = strdup(content);
+file->size = strlen(file->content);
+file->type = "text";
+file->creation_date = time(NULL);
+file->id = rand() % 100000;
+file->permissions = permissions;
+
+file->block_count = 0;
+
+for (int i = 0; i < MAX_FILE_BLOCKS; i++) {
+    file->blocks[i] = -1;
+}
+
+if (!allocate_file_blocks(file, content)) {
+    free(file->name);
+    free(file->content);
+    free(file);
+    return NULL;
+}
 
     TreeNode* node = malloc(sizeof(TreeNode));
     node->name = strdup(name);
@@ -505,7 +521,7 @@ void delete_txt_file(
             printf("Permissão negada: não pode remover este arquivo\n");
             return;
         }
-
+        free_file_blocks(target_file_node->data.file);
         btree_delete(tree->root, name);
     }
     else {
@@ -565,6 +581,13 @@ void change_file_content(
             return;
         }
 
+        free_file_blocks(target_file_node->data.file);
+
+        if (!allocate_file_blocks(target_file_node->data.file, file_content)) {
+            printf("Erro ao gravar conteúdo nos blocos do disco simulado\n");
+            return;
+        }
+
         free(target_file_node->data.file->content);
         target_file_node->data.file->content = strdup(file_content);
         target_file_node->data.file->size = strlen(file_content);
@@ -588,6 +611,22 @@ void print_file_info(
     printf("Tipo:        %s\n", f->type ? f->type : "Nao definido");
     printf("Tamanho:     %zu bytes\n", f->size);
     printf("Permissoes:  %o\n", f->permissions); 
+
+    printf("Blocos usados: ");
+
+    if (f->block_count == 0) {
+        printf("Nenhum");
+    } else {
+        for (int i = 0; i < f->block_count; i++) {
+            printf("%d", f->blocks[i]);
+
+            if (i < f->block_count - 1) {
+                printf(", ");
+            }
+        }
+    }
+
+    printf("\n");
     
     // Converte o time_t em uma string de data legivel
     if (f->creation_date != 0) {
@@ -774,4 +813,106 @@ void move_or_rename_file(
         não sobrescreve.
     */
     printf("Destino inválido ou já existe um arquivo com esse nome\n");
+}
+
+void init_simulated_disk() {
+    for (int i = 0; i < DISK_BLOCKS; i++) {
+        disk_block_used[i] = false;
+
+        for (int j = 0; j < BLOCK_SIZE; j++) {
+            simulated_disk[i][j] = '\0';
+        }
+    }
+}
+
+void free_file_blocks(File* file) {
+    for (int i = 0; i < file->block_count; i++) {
+        int block_index = file->blocks[i];
+
+        if (block_index >= 0 && block_index < DISK_BLOCKS) {
+            disk_block_used[block_index] = false;
+
+            for (int j = 0; j < BLOCK_SIZE; j++) {
+                simulated_disk[block_index][j] = '\0';
+            }
+        }
+
+        file->blocks[i] = -1;
+    }
+
+    file->block_count = 0;
+}
+
+bool allocate_file_blocks(File* file, const char* content) {
+    size_t content_size = strlen(content);
+
+    int needed_blocks = (content_size + BLOCK_SIZE - 1) / BLOCK_SIZE;
+
+    if (needed_blocks > MAX_FILE_BLOCKS) {
+        printf("Erro: arquivo muito grande para o limite de blocos por arquivo\n");
+        return false;
+    }
+
+    int free_blocks_found = 0;
+
+    for (int i = 0; i < DISK_BLOCKS; i++) {
+        if (!disk_block_used[i]) {
+            free_blocks_found++;
+        }
+    }
+
+    if (free_blocks_found < needed_blocks) {
+        printf("Erro: espaço insuficiente no disco simulado\n");
+        return false;
+    }
+
+    file->block_count = 0;
+
+    for (int i = 0; i < MAX_FILE_BLOCKS; i++) {
+        file->blocks[i] = -1;
+    }
+
+    int content_position = 0;
+
+    for (int i = 0; i < DISK_BLOCKS && file->block_count < needed_blocks; i++) {
+        if (!disk_block_used[i]) {
+            disk_block_used[i] = true;
+
+            for (int j = 0; j < BLOCK_SIZE; j++) {
+                if (content_position < content_size) {
+                    simulated_disk[i][j] = content[content_position];
+                    content_position++;
+                } else {
+                    simulated_disk[i][j] = '\0';
+                }
+            }
+
+            file->blocks[file->block_count] = i;
+            file->block_count++;
+        }
+    }
+
+    return true;
+}
+
+void print_simulated_disk() {
+    printf("========== DISCO SIMULADO ==========\n");
+
+    for (int i = 0; i < DISK_BLOCKS; i++) {
+        if (disk_block_used[i]) {
+            printf("Bloco %03d: [", i);
+
+            for (int j = 0; j < BLOCK_SIZE; j++) {
+                if (simulated_disk[i][j] == '\0') {
+                    printf(".");
+                } else {
+                    printf("%c", simulated_disk[i][j]);
+                }
+            }
+
+            printf("]\n");
+        }
+    }
+
+    printf("====================================\n");
 }

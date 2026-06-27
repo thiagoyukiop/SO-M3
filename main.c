@@ -35,6 +35,7 @@ int main(){
     char current_group[50] = "alunos";
 
     srand(time(NULL));
+    init_simulated_disk();
 
     printf("--------\n");
     printf("ls = listar os arquivos e diretórios na pasta atual\n");
@@ -52,6 +53,7 @@ int main(){
     printf("stat {arquivo} = visualizar informações fcb\n");
     printf("cp {arquivo} {caminho destino} = copiar arquivo para diretório destino\n");
     printf("mv {nome_atual} {novo_nome} = renomeia o arquivo ou o move para o destino\n");
+    printf("disk = visualizar blocos ocupados no disco simulado\n");
     printf("--------\n\n");
 
     while(true){
@@ -118,6 +120,7 @@ int main(){
         if(strcmp(command, "stat") == 0) commandCode = 12;
         if(strcmp(command, "cp") == 0) commandCode = 13;
         if(strcmp(command, "mv") == 0) commandCode = 14;
+        if(strcmp(command, "disk") == 0) commandCode = 15;
         switch(commandCode){
             // ls
             case 0:
@@ -145,9 +148,14 @@ int main(){
                         current_group,
                         0644
                     );
-                    btree_insert(current_directory_bnode, new_file);
-                    if(current_directory_bnode->parent != NULL){
-                        current_directory_node->data.directory->tree->root = current_directory_node->data.directory->tree->root->parent;
+
+                    if (new_file != NULL) {
+                        btree_insert(current_directory_bnode, new_file);
+
+                        if (current_directory_bnode->parent != NULL) {
+                            current_directory_node->data.directory->tree->root =
+                                current_directory_node->data.directory->tree->root->parent;
+                        }
                     }
                 }
                 else{
@@ -287,8 +295,6 @@ int main(){
                 print_file_info(current_directory, argument);
             }
             break;
-
-
             case 13: {
             
     char arquivo_origem[100];
@@ -326,6 +332,9 @@ int main(){
                     current_group
                 );
             }
+            break;
+            case 15:
+                print_simulated_disk();
             break;
 
             default:
