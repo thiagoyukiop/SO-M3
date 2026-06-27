@@ -11,6 +11,14 @@
 #include <string.h>
 #include <stdbool.h>
 
+#define PERM_READ    4   // 100
+#define PERM_WRITE   2   // 010
+#define PERM_EXECUTE 1   // 001
+
+#define CLASS_OWNER  6
+#define CLASS_GROUP  3
+#define CLASS_PUBLIC 0
+
 #define BTREE_ORDER 4
 #define MIDDLE_INDEX ((BTREE_ORDER-1)/2)
 #define RIGHT_NODE_SIZE (BTREE_ORDER%2 == 0 ? MIDDLE_INDEX+1 : MIDDLE_INDEX)
@@ -23,7 +31,6 @@ typedef struct File {
     char* name;
     char* content;
     size_t size;
-    char* owner;
 } File;
 
 struct Directory;
@@ -31,6 +38,17 @@ struct Directory;
 typedef struct TreeNode {
     char* name;
     NodeType type;
+
+    char* owner;
+    char* group;
+
+    /*
+        Permissões no formato octal:
+        0755 = owner rwx, group r-x, public r-x
+        0644 = owner rw-, group r--, public r--
+    */
+    unsigned short permissions;
+
     union {
         File* file;
         struct Directory* directory;

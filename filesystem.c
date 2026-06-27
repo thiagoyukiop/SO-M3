@@ -9,7 +9,13 @@ BTree* btree_create() {
     return tree;
 }
 
-TreeNode* create_txt_file(const char* name, const char* content) {
+TreeNode* create_txt_file(
+    const char* name,
+    const char* content,
+    const char* owner,
+    const char* group,
+    unsigned short permissions
+) {
     File* file = malloc(sizeof(File));
     file->name = strdup(name);
     file->content = strdup(content);
@@ -18,18 +24,35 @@ TreeNode* create_txt_file(const char* name, const char* content) {
     TreeNode* node = malloc(sizeof(TreeNode));
     node->name = strdup(name);
     node->type = FILE_TYPE;
+
+    node->owner = strdup(owner);
+    node->group = strdup(group);
+    node->permissions = permissions;
+
     node->data.file = file;
+
     return node;
 }
 
-TreeNode* create_directory(const char* name) {
+TreeNode* create_directory(
+    const char* name,
+    const char* owner,
+    const char* group,
+    unsigned short permissions
+) {
     Directory* dir = malloc(sizeof(Directory));
     dir->tree = btree_create();
 
     TreeNode* node = malloc(sizeof(TreeNode));
     node->name = strdup(name);
     node->type = DIRECTORY_TYPE;
+
+    node->owner = strdup(owner);
+    node->group = strdup(group);
+    node->permissions = permissions;
+
     node->data.directory = dir;
+
     return node;
 }
 
