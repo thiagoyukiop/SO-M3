@@ -43,6 +43,10 @@ TreeNode* create_txt_file(
     file->name = strdup(name);
     file->content = strdup(content);
     file->size = strlen(file->content);
+    file->type = "text";
+    file->creation_date = time(NULL); // pegar na hora
+    file->id = rand() % 100000; // pegar na hora
+    file->permissions = permissions;
 
     TreeNode* node = malloc(sizeof(TreeNode));
     node->name = strdup(name);
@@ -92,7 +96,7 @@ TreeNode* btree_search(BTreeNode* bnode, const char* name) {
     return NULL;
 }
 
-int get_node_index(BTreeNode* bnode, char* name){
+int get_node_index(BTreeNode* bnode, const char* name){
     if(bnode == NULL) return 0;
     // último elemento
     int index = bnode->num_keys;
@@ -395,7 +399,7 @@ TreeNode* find_predecessor(BTreeNode* bnode){
 
 // https://enos.itcollege.ee/~japoia/algorithms/GT/Introduction_to_algorithms-3rd%20Edition.pdf
 // 520
-void btree_delete(BTreeNode* bnode, char* name) {
+void btree_delete(BTreeNode* bnode, const char* name) {
     // printf("Removendo: %s\n", name);
 
     int index = get_node_index(bnode, name);
@@ -568,4 +572,206 @@ void change_file_content(
     else {
         printf("Arquivo não achado\n");
     }
+
+    
+}
+
+void print_file_info(
+    Directory* dir,
+    char* file_name
+) {
+    File* f = btree_search(dir->tree->root, file_name)->data.file;
+
+    printf("========== DADOS DO ARQUIVO ==========\n");
+    printf("ID:          %d\n", f->id);
+    printf("Nome:        %s\n", f->name ? f->name : "Nao definido");
+    printf("Tipo:        %s\n", f->type ? f->type : "Nao definido");
+    printf("Tamanho:     %zu bytes\n", f->size);
+    printf("Permissoes:  %o\n", f->permissions); 
+    
+    // Converte o time_t em uma string de data legivel
+    if (f->creation_date != 0) {
+        printf("Criacao:     %s", ctime(&f->creation_date)); // ctime ja inclui o \n no final
+    } else {
+        printf("Criacao:     Nao definida\n");
+    }
+    
+    printf("Conteudo:    %s\n", f->content ? f->content : "(Vazio)");
+    printf("======================================\n");
+}
+
+void copy_file_to_directory(
+    Directory* current_dir,
+    const char* source_file_name,
+    const char* destination_dir_name,
+    const char* current_user,
+    const char* current_group
+) {
+    TreeNode* source_node = btree_search(current_dir->tree->root, source_file_name);
+
+    if (source_node == NULL || source_node->type != FILE_TYPE) {
+        printf("Arquivo de origem não encontrado\n");
+        return;
+    }
+
+    if (!has_permission(source_node, current_user, current_group, PERM_READ)) {
+        printf("Permissão negada: leitura no arquivo de origem não permitida\n");
+        return;
+    }
+
+    TreeNode* destination_node = btree_search(current_dir->tree->root, destination_dir_name);
+
+    if (destination_node == NULL || destination_node->type != DIRECTORY_TYPE) {
+        printf("Diretório de destino não encontrado\n");
+        return;
+    }
+
+    if (!has_permission(destination_node, current_user, current_group, PERM_EXECUTE)) {
+        printf("Permissão negada: execução no diretório de destino não permitida\n");
+        return;
+    }
+
+    if (!has_permission(destination_node, current_user, current_group, PERM_WRITE)) {
+        printf("Permissão negada: escrita no diretório de destino não permitida\n");
+        return;
+    }
+
+    Directory* destination_dir = destination_node->data.directory;
+
+    if (btree_search(destination_dir->tree->root, source_file_name) != NULL) {
+        printf("Já existe um arquivo ou diretório com esse nome no destino\n");
+        return;
+    }
+
+    TreeNode* copied_file = create_txt_file(
+        source_node->name,
+        source_node->data.file->content,
+        current_user,
+        current_group,
+        source_node->permissions
+    );
+
+    btree_insert(destination_dir->tree->root, copied_file);
+
+    if (destination_dir->tree->root->parent != NULL) {
+        destination_dir->tree->root = destination_dir->tree->root->parent;
+    }
+
+    printf("Arquivo copiado com sucesso para o diretório %s\n", destination_dir_name);
+}
+
+void move_or_rename_file(
+    Directory* current_dir,
+    const char* source_name,
+    const char* destination_name,
+    const char* current_user,
+    const char* current_group
+) {
+    TreeNode* source_node = btree_search(current_dir->tree->root, source_name);
+
+    if (source_node == NULL) {
+        printf("Arquivo ou diretório de origem não encontrado\n");
+        return;
+    }
+
+    if (source_node->type != FILE_TYPE) {
+        printf("Por enquanto, o mv só está implementado para arquivos\n");
+        return;
+    }
+
+    if (!has_permission(source_node, current_user, current_group, PERM_WRITE)) {
+        printf("Permissão negada: escrita no arquivo de origem não permitida\n");
+        return;
+    }
+
+    TreeNode* destination_node = btree_search(current_dir->tree->root, destination_name);
+
+    /*
+        Caso 1:
+        Se o destino existe e é um diretório,
+        move o arquivo para dentro dele.
+    */
+    if (destination_node != NULL && destination_node->type == DIRECTORY_TYPE) {
+        if (!has_permission(destination_node, current_user, current_group, PERM_WRITE)) {
+            printf("Permissão negada: escrita no diretório de destino não permitida\n");
+            return;
+        }
+
+        if (!has_permission(destination_node, current_user, current_group, PERM_EXECUTE)) {
+            printf("Permissão negada: execução no diretório de destino não permitida\n");
+            return;
+        }
+
+        Directory* destination_dir = destination_node->data.directory;
+
+        if (btree_search(destination_dir->tree->root, source_name) != NULL) {
+            printf("Já existe um arquivo com esse nome no diretório de destino\n");
+            return;
+        }
+
+        TreeNode* moved_file = create_txt_file(
+            source_node->name,
+            source_node->data.file->content,
+            source_node->owner,
+            source_node->group,
+            source_node->permissions
+        );
+
+        btree_insert(destination_dir->tree->root, moved_file);
+
+        if (destination_dir->tree->root->parent != NULL) {
+            destination_dir->tree->root = destination_dir->tree->root->parent;
+        }
+
+        btree_delete(current_dir->tree->root, source_name);
+
+        if (current_dir->tree->root->num_keys == 0 && !current_dir->tree->root->leaf) {
+            current_dir->tree->root = current_dir->tree->root->children[0];
+            current_dir->tree->root->parent = NULL;
+        }
+
+        printf("Arquivo movido com sucesso para o diretório %s\n", destination_name);
+        return;
+    }
+
+    /*
+        Caso 2:
+        Se o destino não existe,
+        interpreta como renomear arquivo.
+    */
+    if (destination_node == NULL) {
+        TreeNode* renamed_file = create_txt_file(
+            destination_name,
+            source_node->data.file->content,
+            source_node->owner,
+            source_node->group,
+            source_node->permissions
+        );
+
+        renamed_file->data.file->id = source_node->data.file->id;
+        renamed_file->data.file->creation_date = source_node->data.file->creation_date;
+
+        btree_insert(current_dir->tree->root, renamed_file);
+
+        if (current_dir->tree->root->parent != NULL) {
+            current_dir->tree->root = current_dir->tree->root->parent;
+        }
+
+        btree_delete(current_dir->tree->root, source_name);
+
+        if (current_dir->tree->root->num_keys == 0 && !current_dir->tree->root->leaf) {
+            current_dir->tree->root = current_dir->tree->root->children[0];
+            current_dir->tree->root->parent = NULL;
+        }
+
+        printf("Arquivo renomeado com sucesso para %s\n", destination_name);
+        return;
+    }
+
+    /*
+        Caso 3:
+        Se o destino existe, mas não é diretório,
+        não sobrescreve.
+    */
+    printf("Destino inválido ou já existe um arquivo com esse nome\n");
 }

@@ -10,6 +10,8 @@
 #include <unistd.h>
 #include <string.h>
 #include <stdbool.h>
+#include <time.h>
+
 
 #define PERM_READ    4   // 100
 #define PERM_WRITE   2   // 010
@@ -31,6 +33,10 @@ typedef struct File {
     char* name;
     char* content;
     size_t size;
+    char* type;
+    time_t creation_date;
+    int id;
+    int permissions;
 } File;
 
 struct Directory;
@@ -77,6 +83,22 @@ typedef struct NodeOverflow {
     TreeNode* key;
     bool valid;
 } NodeOverflow;
+
+void copy_file_to_directory(
+    Directory* current_dir,
+    const char* source_file_name,
+    const char* destination_dir_name,
+    const char* current_user,
+    const char* current_group
+);
+
+void move_or_rename_file(
+    Directory* current_dir,
+    const char* source_name,
+    const char* destination_name,
+    const char* current_user,
+    const char* current_group
+);
 
 // // BTree Functions
 // BTree* btree_create();

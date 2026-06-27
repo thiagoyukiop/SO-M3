@@ -34,6 +34,8 @@ int main(){
     char current_user[50] = "thiago";
     char current_group[50] = "alunos";
 
+    srand(time(NULL));
+
     printf("--------\n");
     printf("ls = listar os arquivos e diretórios na pasta atual\n");
     printf("ls-r = listar os arquivos e diretórios na pasta atual e todos os subdiretórios\n");
@@ -44,9 +46,12 @@ int main(){
     printf("rm {arquivo} = excluir arquivo\n");
     printf("rmdir {diretório} = excluir diretório vazio\n");
     printf("cat {arquivo} = visualizar conteúdo do arquivo\n");
-    printf("cat> {arquivo} {conteúdo} = alterar conteúdo do arquivo\n");
+    printf("echo {arquivo} {conteúdo} = alterar conteúdo do arquivo\n");
     printf("fs.img = gerar imagem textual da estrutura de arquivos, a partir do diretório atual, no arquivo 'fs.img'\n");
     printf("chmod {permissao} {arquivo} = altera permissões. Ex: chmod 755 teste.txt\n");
+    printf("stat {arquivo} = visualizar informações fcb\n");
+    printf("cp {arquivo} {caminho destino} = copiar arquivo para diretório destino\n");
+    printf("mv {nome_atual} {novo_nome} = renomeia o arquivo ou o move para o destino\n");
     printf("--------\n\n");
 
     while(true){
@@ -107,10 +112,12 @@ int main(){
         if(strcmp(command, "ls-r") == 0) commandCode = 6;
         if(strcmp(command, "ls-b") == 0) commandCode = 7;
         if(strcmp(command, "cat") == 0) commandCode = 8;
-        if(strcmp(command, "cat>") == 0) commandCode = 9;
+        if(strcmp(command, "echo") == 0) commandCode = 9;
         if(strcmp(command, "fs.img") == 0) commandCode = 10;
         if(strcmp(command, "chmod") == 0) commandCode = 11;
-
+        if(strcmp(command, "stat") == 0) commandCode = 12;
+        if(strcmp(command, "cp") == 0) commandCode = 13;
+        if(strcmp(command, "mv") == 0) commandCode = 14;
         switch(commandCode){
             // ls
             case 0:
@@ -208,7 +215,7 @@ int main(){
                 list_file_content(current_directory, argument, current_user, current_group);
             break;
 
-            // cat>
+            // echo
             case 9:
                 int initial_position = strlen(command)+1+strlen(argument)+1;
                 for(int i=initial_position; i<strlen(input); i++){
@@ -266,12 +273,58 @@ int main(){
                     break;
                 }
 
-                target_node->permissions =
+                target_node->data.file->permissions =
                     (owner_perm << CLASS_OWNER) |
                     (group_perm << CLASS_GROUP) |
                     (public_perm << CLASS_PUBLIC);
 
                 printf("Permissões alteradas para %03d\n", permission_number);
+            }
+            break;
+
+
+            case 12: {
+                print_file_info(current_directory, argument);
+            }
+            break;
+
+
+            case 13: {
+            
+    char arquivo_origem[100];
+    char diretorio_destino[100];
+
+    if (sscanf(input, "cp %99s %99s", arquivo_origem, diretorio_destino) != 2) {
+        printf("Uso correto: cp arquivo diretorio_destino\n");
+        break;
+    }
+
+            copy_file_to_directory(
+                 current_directory,
+                 arquivo_origem,
+                 diretorio_destino,
+                 current_user,
+                 current_group
+        );
+            }
+            break;
+
+            case 14: {
+                char origem[100];
+                char destino[100];
+
+                if (sscanf(input, "mv %99s %99s", origem, destino) != 2) {
+                    printf("Uso correto: mv origem destino\n");
+                    break;
+                }
+
+                move_or_rename_file(
+                    current_directory,
+                    origem,
+                    destino,
+                    current_user,
+                    current_group
+                );
             }
             break;
 
