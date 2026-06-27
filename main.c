@@ -31,6 +31,8 @@ int main(){
     char path[100];
     char* sep = "/";
     char content[1024*1024] = "Este é o conteúdo de um arquivo padrão.";
+    char current_user[50] = "thiago";
+    char current_group[50] = "alunos";
 
     printf("--------\n");
     printf("ls = listar os arquivos e diretórios na pasta atual\n");
@@ -44,6 +46,7 @@ int main(){
     printf("cat {arquivo} = visualizar conteúdo do arquivo\n");
     printf("cat> {arquivo} {conteúdo} = alterar conteúdo do arquivo\n");
     printf("fs.img = gerar imagem textual da estrutura de arquivos, a partir do diretório atual, no arquivo 'fs.img'\n");
+    printf("chmod {permissao} {arquivo} = altera permissões. Ex: chmod 755 teste.txt\n");
     printf("--------\n\n");
 
     while(true){
@@ -106,6 +109,7 @@ int main(){
         if(strcmp(command, "cat") == 0) commandCode = 8;
         if(strcmp(command, "cat>") == 0) commandCode = 9;
         if(strcmp(command, "fs.img") == 0) commandCode = 10;
+        if(strcmp(command, "chmod") == 0) commandCode = 11;
 
         switch(commandCode){
             // ls
@@ -115,14 +119,25 @@ int main(){
 
             // cd
             case 1:
-                TreeNode* target_directory_node = change_directory(current_directory, argument);
+                TreeNode* target_directory_node = change_directory(
+                    current_directory,
+                    argument,
+                    current_user,
+                    current_group
+                );
                 if(target_directory_node != NULL) current_directory_node = target_directory_node;
             break;
 
             // touch
             case 2:
                 if(btree_search(current_directory_bnode, argument) == NULL){
-                    TreeNode* new_file = create_txt_file(argument, content);
+                    TreeNode* new_file = create_txt_file(
+                        argument, 
+                        content,
+                        current_user,
+                        current_group,
+                        0644
+                    );
                     btree_insert(current_directory_bnode, new_file);
                     if(current_directory_bnode->parent != NULL){
                         current_directory_node->data.directory->tree->root = current_directory_node->data.directory->tree->root->parent;
@@ -136,7 +151,12 @@ int main(){
             // mkdir
             case 3:
                 if(btree_search(current_directory_bnode, argument) == NULL){
-                    TreeNode* new_dir = create_directory(argument);
+                    TreeNode* new_dir = create_directory(
+                        argument,
+                        current_user,
+                        current_group,
+                        0755
+                    );
                     new_dir->data.directory->parent = current_directory_node;
                     btree_insert(current_directory_bnode, new_dir);
                     if(current_directory_bnode->parent != NULL){
@@ -150,7 +170,12 @@ int main(){
 
             // rm
             case 4:
-                delete_txt_file(current_directory->tree, argument);
+                delete_txt_file(
+                    current_directory->tree,
+                    argument,
+                    current_user,
+                    current_group
+                );
                 if(current_directory_bnode->num_keys == 0 && !current_directory_bnode->leaf){
                     current_directory_node->data.directory->tree->root = current_directory_bnode->children[0];
                     free(current_directory_node->data.directory->tree->root->parent);
@@ -180,7 +205,7 @@ int main(){
             
             // cat
             case 8:
-                list_file_content(current_directory, argument);
+                list_file_content(current_directory, argument, current_user, current_group);
             break;
 
             // cat>
@@ -196,7 +221,7 @@ int main(){
                     }
 
                 }
-                change_file_content(current_directory, argument, content);
+                change_file_content(current_directory, argument, content, current_user, current_group);
             break;
 
             // fs.img
@@ -204,6 +229,50 @@ int main(){
                 FILE* fptr = fopen(FSIMG_FILE, "w");
                 btree_traverse_image(current_directory->tree->root, 0, fptr);
                 fclose(fptr);
+            break;
+
+            // chmod
+            case 11: {
+                int permission_number;
+                char file_name[100];
+
+                if (sscanf(input, "chmod %d %s", &permission_number, file_name) != 2) {
+                    printf("Uso correto: chmod 755 arquivo\n");
+                    break;
+                }
+
+                TreeNode* target_node = btree_search(current_directory_bnode, file_name);
+
+                if (target_node == NULL) {
+                    printf("Arquivo ou diretório não encontrado\n");
+                    break;
+                }
+
+                if (strcmp(target_node->owner, current_user) != 0) {
+                    printf("Permissão negada: apenas o proprietário pode alterar permissões\n");
+                    break;
+                }
+
+                int owner_perm = permission_number / 100;
+                int group_perm = (permission_number / 10) % 10;
+                int public_perm = permission_number % 10;
+
+                if (
+                    owner_perm < 0 || owner_perm > 7 ||
+                    group_perm < 0 || group_perm > 7 ||
+                    public_perm < 0 || public_perm > 7
+                ) {
+                    printf("Permissão inválida. Use valores entre 0 e 7. Ex: 755, 644, 700\n");
+                    break;
+                }
+
+                target_node->permissions =
+                    (owner_perm << CLASS_OWNER) |
+                    (group_perm << CLASS_GROUP) |
+                    (public_perm << CLASS_PUBLIC);
+
+                printf("Permissões alteradas para %03d\n", permission_number);
+            }
             break;
 
             default:

@@ -9,6 +9,29 @@ BTree* btree_create() {
     return tree;
 }
 
+bool has_permission(
+    TreeNode* node,
+    const char* current_user,
+    const char* current_group,
+    int permission
+) {
+    int shift;
+
+    if (strcmp(node->owner, current_user) == 0) {
+        shift = CLASS_OWNER;
+    }
+    else if (strcmp(node->group, current_group) == 0) {
+        shift = CLASS_GROUP;
+    }
+    else {
+        shift = CLASS_PUBLIC;
+    }
+
+    int user_permissions = (node->permissions >> shift) & 7;
+
+    return (user_permissions & permission) == permission;
+}
+
 TreeNode* create_txt_file(
     const char* name,
     const char* content,
@@ -99,18 +122,29 @@ bool node_in_bnode(BTreeNode* bnode, char* name){
     else return false;
 }
 
-TreeNode* change_directory(Directory* current, char* path) {
-    if(strcmp(path, "..") == 0) return current->parent;
+TreeNode* change_directory(
+    Directory* current,
+    char* path,
+    const char* current_user,
+    const char* current_group
+) {
+    if (strcmp(path, "..") == 0) {
+        return current->parent;
+    }
 
     TreeNode* new_directory_node = btree_search(current->tree->root, path);
 
-    if(new_directory_node != NULL && new_directory_node->type == DIRECTORY_TYPE){
+    if (new_directory_node != NULL && new_directory_node->type == DIRECTORY_TYPE) {
+        if (!has_permission(new_directory_node, current_user, current_group, PERM_EXECUTE)) {
+            printf("Permissão negada: execução no diretório não permitida\n");
+            return NULL;
+        }
+
         return new_directory_node;
     }
-    else{
-        printf("Directory not found\n");
-        return NULL;
-    }
+
+    printf("Directory not found\n");
+    return NULL;
 }
 
 void btree_traverse_image(BTreeNode* node, int level, FILE *fptr) {
@@ -454,15 +488,25 @@ void btree_delete(BTreeNode* bnode, char* name) {
     btree_delete(bnode->children[index], name);
 }
 
-void delete_txt_file(BTree* tree, char* name) {
-    // printf("deletando arquivo %s\n", name);
-
+void delete_txt_file(
+    BTree* tree,
+    char* name,
+    const char* current_user,
+    const char* current_group
+) {
     TreeNode* target_file_node = btree_search(tree->root, name);
 
-    if(target_file_node != NULL && target_file_node->type == FILE_TYPE){
+    if (target_file_node != NULL && target_file_node->type == FILE_TYPE) {
+        if (!has_permission(target_file_node, current_user, current_group, PERM_WRITE)) {
+            printf("Permissão negada: não pode remover este arquivo\n");
+            return;
+        }
+
         btree_delete(tree->root, name);
     }
-    else printf("Arquivo não achado\n");
+    else {
+        printf("Arquivo não achado\n");
+    }
 }
 
 void delete_directory(BTree* tree, char* name) {
@@ -481,20 +525,47 @@ void delete_directory(BTree* tree, char* name) {
     else printf("Diretório não está vazio\n");
 }
 
-void list_file_content(Directory* dir, char* file_name){
+void list_file_content(
+    Directory* dir,
+    char* file_name,
+    const char* current_user,
+    const char* current_group
+) {
     TreeNode* target_file_node = btree_search(dir->tree->root, file_name);
 
-    if(target_file_node != NULL && target_file_node->type == FILE_TYPE){
+    if (target_file_node != NULL && target_file_node->type == FILE_TYPE) {
+        if (!has_permission(target_file_node, current_user, current_group, PERM_READ)) {
+            printf("Permissão negada: leitura não permitida\n");
+            return;
+        }
+
         printf("%s\n", target_file_node->data.file->content);
     }
-    else printf("Arquivo não achado\n");
+    else {
+        printf("Arquivo não achado\n");
+    }
 }
 
-void change_file_content(Directory* dir, char* file_name, char* file_content){
+void change_file_content(
+    Directory* dir,
+    char* file_name,
+    char* file_content,
+    const char* current_user,
+    const char* current_group
+) {
     TreeNode* target_file_node = btree_search(dir->tree->root, file_name);
 
-    if(target_file_node != NULL && target_file_node->type == FILE_TYPE){
+    if (target_file_node != NULL && target_file_node->type == FILE_TYPE) {
+        if (!has_permission(target_file_node, current_user, current_group, PERM_WRITE)) {
+            printf("Permissão negada: escrita não permitida\n");
+            return;
+        }
+
+        free(target_file_node->data.file->content);
         target_file_node->data.file->content = strdup(file_content);
+        target_file_node->data.file->size = strlen(file_content);
     }
-    else printf("Arquivo não achado\n");
+    else {
+        printf("Arquivo não achado\n");
+    }
 }
